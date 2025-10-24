@@ -1,0 +1,334 @@
+#include <iostream>
+#include <vector>
+#include <string>
+#include <map>
+#include <set>
+#include <algorithm>
+#include <sstream>
+
+using namespace std;
+
+class CFG {
+private:
+    char startSymbol;
+    set<char> nonTerminals;
+    set<char> terminals;
+    map<char, vector<string>> productions;
+    
+public:
+    CFG() : startSymbol('S') {}
+    
+    void setStartSymbol(char symbol) {
+        startSymbol = symbol;
+        nonTerminals.insert(symbol);
+    }
+    
+    void addProduction(char lhs, string rhs) {
+        nonTerminals.insert(lhs);
+        productions[lhs].push_back(rhs);
+        
+        for (char c : rhs) {
+            if (isupper(c)) {
+                nonTerminals.insert(c);
+            } else if (c != 'ε') {
+                terminals.insert(c);
+            }
+        }
+    }
+    
+    void displayGrammar() {
+        cout << "\n========== CONTEXT-FREE GRAMMAR ==========\n";
+        cout << "Start Symbol: " << startSymbol << "\n\n";
+        
+        cout << "Non-Terminals: { ";
+        for (char nt : nonTerminals) {
+            cout << nt << " ";
+        }
+        cout << "}\n";
+        
+        cout << "Terminals: { ";
+        for (char t : terminals) {
+            cout << t << " ";
+        }
+        cout << "}\n\n";
+        
+        cout << "Productions:\n";
+        for (auto& p : productions) {
+            cout << p.first << " -> ";
+            for (size_t i = 0; i < p.second.size(); i++) {
+                cout << p.second[i];
+                if (i < p.second.size() - 1) cout << " | ";
+            }
+            cout << "\n";
+        }
+        cout << "==========================================\n\n";
+    }
+    
+    bool deriveString(string target, int maxDepth = 10) {
+        cout << "Attempting to derive: \"" << target << "\"\n";
+        cout << "Derivation steps:\n";
+        
+        set<string> currentLevel, nextLevel;
+        currentLevel.insert(string(1, startSymbol));
+        
+        for (int depth = 0; depth < maxDepth; depth++) {
+            for (const string& current : currentLevel) {
+                cout << depth << ": " << current << "\n";
+                
+                if (current == target) {
+                    cout << "\n✓ Successfully derived the string!\n\n";
+                    return true;
+                }
+                
+                // Find first non-terminal
+                size_t pos = string::npos;
+                for (size_t i = 0; i < current.length(); i++) {
+                    if (nonTerminals.count(current[i])) {
+                        pos = i;
+                        break;
+                    }
+                }
+                
+                if (pos == string::npos) continue;
+                
+                char nt = current[pos];
+                if (productions.find(nt) == productions.end()) continue;
+                
+                for (const string& prod : productions[nt]) {
+                    string derived = current.substr(0, pos);
+                    if (prod != "ε") {
+                        derived += prod;
+                    }
+                    derived += current.substr(pos + 1);
+                    
+                    if (derived.length() <= target.length() + 5) {
+                        nextLevel.insert(derived);
+                    }
+                }
+            }
+            
+            if (nextLevel.empty()) break;
+            currentLevel = nextLevel;
+            nextLevel.clear();
+        }
+        
+        cout << "\n✗ Could not derive the string within depth limit.\n\n";
+        return false;
+    }
+    
+    void generateStrings(int maxLength = 5, int maxCount = 20) {
+        cout << "Generating strings (max length: " << maxLength << "):\n";
+        
+        set<string> generated;
+        set<string> currentLevel, nextLevel;
+        currentLevel.insert(string(1, startSymbol));
+        
+        int count = 0;
+        while (!currentLevel.empty() && count < maxCount) {
+            for (const string& current : currentLevel) {
+                bool hasNonTerminal = false;
+                for (char c : current) {
+                    if (nonTerminals.count(c)) {
+                        hasNonTerminal = true;
+                        break;
+                    }
+                }
+                
+                if (!hasNonTerminal && current.length() <= maxLength) {
+                    if (generated.insert(current).second) {
+                        cout << ++count << ". \"" << current << "\"\n";
+                        if (count >= maxCount) break;
+                    }
+                }
+                
+                if (current.length() > maxLength) continue;
+                
+                for (size_t i = 0; i < current.length(); i++) {
+                    if (nonTerminals.count(current[i])) {
+                        char nt = current[i];
+                        if (productions.find(nt) == productions.end()) continue;
+                        
+                        for (const string& prod : productions[nt]) {
+                            string derived = current.substr(0, i);
+                            if (prod != "ε") {
+                                derived += prod;
+                            }
+                            derived += current.substr(i + 1);
+                            
+                            if (derived.length() <= maxLength + 3) {
+                                nextLevel.insert(derived);
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+            
+            currentLevel = nextLevel;
+            nextLevel.clear();
+        }
+        cout << "\n";
+    }
+};
+
+void example1() {
+    cout << "\n╔════════════════════════════════════════╗\n";
+    cout << "║   EXAMPLE 1: Balanced Parentheses     ║\n";
+    cout << "║   Language: { (), (()), ((())), ... }  ║\n";
+    cout << "╚════════════════════════════════════════╝\n";
+    
+    CFG cfg;
+    cfg.setStartSymbol('S');
+    cfg.addProduction('S', "ε");
+    cfg.addProduction('S', "(S)");
+    cfg.addProduction('S', "SS");
+    
+    cfg.displayGrammar();
+    cfg.generateStrings(8, 15);
+    cfg.deriveString("(())", 10);
+}
+
+void example2() {
+    cout << "\n╔════════════════════════════════════════╗\n";
+    cout << "║   EXAMPLE 2: a^n b^n                   ║\n";
+    cout << "║   Language: { ab, aabb, aaabbb, ... }  ║\n";
+    cout << "╚════════════════════════════════════════╝\n";
+    
+    CFG cfg;
+    cfg.setStartSymbol('S');
+    cfg.addProduction('S', "ε");
+    cfg.addProduction('S', "aSb");
+    
+    cfg.displayGrammar();
+    cfg.generateStrings(10, 10);
+    cfg.deriveString("aaabbb", 10);
+}
+
+void example3() {
+    cout << "\n╔════════════════════════════════════════╗\n";
+    cout << "║   EXAMPLE 3: Palindromes               ║\n";
+    cout << "║   Language: { a, b, aa, bb, aba, ... } ║\n";
+    cout << "╚════════════════════════════════════════╝\n";
+    
+    CFG cfg;
+    cfg.setStartSymbol('S');
+    cfg.addProduction('S', "ε");
+    cfg.addProduction('S', "a");
+    cfg.addProduction('S', "b");
+    cfg.addProduction('S', "aSa");
+    cfg.addProduction('S', "bSb");
+    
+    cfg.displayGrammar();
+    cfg.generateStrings(7, 20);
+    cfg.deriveString("ababa", 10);
+}
+
+void customGrammar() {
+    cout << "\n╔════════════════════════════════════════╗\n";
+    cout << "║   CUSTOM GRAMMAR INPUT                 ║\n";
+    cout << "╚════════════════════════════════════════╝\n";
+    
+    CFG cfg;
+    char start;
+    int numProductions;
+    
+    cout << "Enter start symbol (single uppercase letter): ";
+    cin >> start;
+    cfg.setStartSymbol(start);
+    
+    cout << "Enter number of production rules: ";
+    cin >> numProductions;
+    cin.ignore();
+    
+    cout << "\nEnter productions in format: A->αβγ\n";
+    cout << "(Use 'e' or 'ε' for epsilon/empty string)\n";
+    cout << "Example: S->aSb or S->e\n\n";
+    
+    for (int i = 0; i < numProductions; i++) {
+        cout << "Production " << (i+1) << ": ";
+        string line;
+        getline(cin, line);
+        
+        size_t arrowPos = line.find("->");
+        if (arrowPos == string::npos) {
+            cout << "Invalid format! Skipping...\n";
+            i--;
+            continue;
+        }
+        
+        char lhs = line[0];
+        string rhs = line.substr(arrowPos + 2);
+        
+        // Remove spaces
+        rhs.erase(remove(rhs.begin(), rhs.end(), ' '), rhs.end());
+        
+        // Handle epsilon
+        if (rhs == "e" || rhs == "epsilon") {
+            rhs = "ε";
+        }
+        
+        cfg.addProduction(lhs, rhs);
+    }
+    
+    cfg.displayGrammar();
+    
+    cout << "Generate strings? (y/n): ";
+    char choice;
+    cin >> choice;
+    if (choice == 'y' || choice == 'Y') {
+        cfg.generateStrings(8, 15);
+    }
+    
+    cout << "Test string derivation? (y/n): ";
+    cin >> choice;
+    if (choice == 'y' || choice == 'Y') {
+        cout << "Enter string to test: ";
+        string testStr;
+        cin >> testStr;
+        cfg.deriveString(testStr, 15);
+    }
+}
+
+int main() {
+    cout << "\n";
+    cout << "╔══════════════════════════════════════════════╗\n";
+    cout << "║                                              ║\n";
+    cout << "║   CONTEXT-FREE GRAMMAR (CFG) SIMULATOR      ║\n";
+    cout << "║                                              ║\n";
+    cout << "╔══════════════════════════════════════════════╗\n\n";
+    
+    int choice;
+    do {
+        cout << "═══════════════ MENU ═══════════════\n";
+        cout << "1. Example: Balanced Parentheses\n";
+        cout << "2. Example: a^n b^n Language\n";
+        cout << "3. Example: Palindromes\n";
+        cout << "4. Create Custom Grammar\n";
+        cout << "5. Exit\n";
+        cout << "════════════════════════════════════\n";
+        cout << "Enter choice: ";
+        cin >> choice;
+        
+        switch(choice) {
+            case 1:
+                example1();
+                break;
+            case 2:
+                example2();
+                break;
+            case 3:
+                example3();
+                break;
+            case 4:
+                customGrammar();
+                break;
+            case 5:
+                cout << "\nThank you for using CFG Simulator!\n";
+                break;
+            default:
+                cout << "\nInvalid choice! Please try again.\n\n";
+        }
+    } while(choice != 5);
+    
+    return 0;
+}
